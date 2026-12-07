@@ -65,12 +65,16 @@ export class Recorder {
   tap() {
     const gain = this.gainNode!;
     const out = this.ctx!.createMediaStreamDestination();
-    gain.connect(out);
+    // Solo el primer canal y en mono, como el editor: hay micrófonos «estéreo» con la voz en un único lado.
+    out.channelCount = 1;
+    const first = this.ctx!.createChannelSplitter(2);
+    gain.connect(first);
+    first.connect(out, 0);
     return {
       track: out.stream.getAudioTracks()[0],
       release: () => {
         out.stream.getTracks().forEach((t) => t.stop());
-        if (this.gainNode === gain) gain.disconnect(out);
+        if (this.gainNode === gain) gain.disconnect(first);
       },
     };
   }
