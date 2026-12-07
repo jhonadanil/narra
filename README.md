@@ -8,7 +8,7 @@ Grabadora y editor de **locuciones para vídeos**, para Windows. Graba tu voz, l
 
 1. Entra en **[Releases](https://github.com/jhonadanil/narra/releases/latest)** y descarga `Narra_x.y.z_x64-setup.exe`.
 2. Ejecútalo. Windows puede mostrar el aviso «Windows protegió su PC» porque el instalador no está firmado: pulsa **Más información → Ejecutar de todas formas**.
-3. Abre **Narra** desde el menú Inicio. La primera vez que grabes, Windows te pedirá permiso para usar el micrófono.
+3. Abre **Narra** desde el menú Inicio. La primera vez que grabes, Windows te pedirá permiso para usar el micrófono (y la cámara, si grabas vídeo).
 
 ## Qué hace
 - **Grabar** desde cualquier micrófono, sin reducción de ruido ni control automático de ganancia (audio crudo), con cuenta atrás y un medidor con la zona buena para voz (−18 a −6 dB).
