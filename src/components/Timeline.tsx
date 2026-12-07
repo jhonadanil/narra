@@ -346,7 +346,7 @@ export const Timeline = forwardRef<WaveHandle, { vzoom: number }>(function Timel
                 />
                 <button
                   title="Quitar pista"
-                  disabled={tracks.length <= 1 || e.status !== "idle"}
+                  disabled={e.status !== "idle"}
                   onClick={() => editor.removeTrack(t.id)}
                   className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
                 >

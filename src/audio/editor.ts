@@ -173,10 +173,15 @@ export class Editor {
   }
   removeTrack(id: number) {
     if (this.status !== "idle") return;
-    if (this.clips.length <= 1) return this.notify("Tiene que quedar al menos una pista");
+    // Si es la única pista, se sustituye por una vacía.
     const name = this.meta.get(id)?.name ?? "pista";
     this.stopPlay();
-    this.commit(`Quitar «${name}»`, this.clips.filter((c) => c.id !== id));
+    const rest = this.clips.filter((c) => c.id !== id);
+    if (!rest.length) {
+      this.trackCount = 0;
+      rest.push(this.makeClip());
+    }
+    this.commit(`Quitar «${name}»`, rest, null);
     if (this.active === id) this.active = this.clips[0].id;
     this.emit();
   }
@@ -405,8 +410,9 @@ export class Editor {
     else this.emit();
   }
 
-  private confirmDiscard() {
-    return !this.dirty || !this.hasAudio || confirm("Hay cambios sin guardar. ¿Quieres descartarlos?");
+  private async confirmDiscard() {
+    // En Tauri, confirm() devuelve una promesa: sin await siempre contaría como «sí».
+    return !this.dirty || !this.hasAudio || (await confirm("Hay cambios sin guardar. ¿Quieres descartarlos?"));
   }
 
   private loadProject(p: Project, path: string | null) {
@@ -441,7 +447,7 @@ export class Editor {
     this.emit();
     try {
       if (/\.narra$/i.test(file.name)) {
-        if (!this.confirmDiscard()) return;
+        if (!(await this.confirmDiscard())) return;
         const p = decodeProject(new Uint8Array(await file.arrayBuffer()));
         this.loadProject({ ...p, name: p.name || baseName(file.name) }, path);
         this.dirty = false;

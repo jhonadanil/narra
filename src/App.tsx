@@ -101,8 +101,8 @@ export default function App() {
     let unlisten: (() => void) | undefined;
     if (isTauri) {
       void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
-        unlisten = await getCurrentWindow().onCloseRequested((ev) => {
-          if (editor.dirty && editor.length && !confirm("Hay cambios sin guardar. ¿Salir igualmente?")) ev.preventDefault();
+        unlisten = await getCurrentWindow().onCloseRequested(async (ev) => {
+          if (editor.dirty && editor.length && !(await confirm("Hay cambios sin guardar. ¿Salir igualmente?"))) ev.preventDefault();
         });
       });
     }
