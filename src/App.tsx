@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ClipboardPaste, Copy, Crop, FolderOpen, Maximize2, Mic, Monitor, Moon, Pause, Play, Redo2,
-  Plus, Repeat, Save, Scissors, Slice, Square, Sun, Trash2, Undo2, ZoomIn, ZoomOut, Scan,
+  Plus, Repeat, Save, Scissors, Slice, Square, Sun, Trash2, Undo2, ZoomIn, ZoomOut, Scan, Video,
 } from "lucide-react";
 import { editor, useEditor } from "./audio/editor";
 import { isTauri } from "./audio/files";
@@ -10,6 +10,8 @@ import { Meter } from "./components/Meter";
 import { Panel } from "./components/Panel";
 import { Timeline, type WaveHandle } from "./components/Timeline";
 import { Btn, Sep } from "./components/ui";
+import { VideoStudio } from "./components/VideoStudio";
+import { videoState } from "./video/capture";
 
 type Theme = "system" | "light" | "dark";
 
@@ -42,6 +44,7 @@ export default function App() {
   const wave = useRef<WaveHandle>(null);
   const file = useRef<HTMLInputElement>(null);
   const [vzoom, setVzoom] = useState(1);
+  const [video, setVideo] = useState(false);
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("theme") as Theme) || "system");
 
   useEffect(() => {
@@ -52,6 +55,7 @@ export default function App() {
   // Atajos de teclado
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
+      if (videoState.open) return; // la pantalla de vídeo tiene sus propios atajos
       const t = ev.target as HTMLElement;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && (t as HTMLInputElement).type !== "range") return;
       const mod = ev.ctrlKey || ev.metaKey;
@@ -96,13 +100,14 @@ export default function App() {
       if (f) void editor.open(f);
     };
     const bye = (ev: BeforeUnloadEvent) => {
-      if (!isTauri && editor.dirty && editor.length) ev.preventDefault();
+      if (!isTauri && ((editor.dirty && editor.length) || videoState.unsaved)) ev.preventDefault();
     };
     let unlisten: (() => void) | undefined;
     if (isTauri) {
       void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
         unlisten = await getCurrentWindow().onCloseRequested(async (ev) => {
-          if (editor.dirty && editor.length && !(await confirm("Hay cambios sin guardar. ¿Salir igualmente?"))) ev.preventDefault();
+          const unsaved = (editor.dirty && editor.length) || videoState.unsaved;
+          if (unsaved && !(await confirm("Hay cambios sin guardar. ¿Salir igualmente?"))) ev.preventDefault();
         });
       });
     }
@@ -147,6 +152,17 @@ export default function App() {
             ev.target.value = "";
           }}
         />
+        <Btn
+          icon={<Video />}
+          disabled={!idle || !!e.busy}
+          onClick={() => {
+            e.stopAll();
+            setVideo(true);
+          }}
+          title="Grabar vídeo con la cámara, en horizontal o vertical"
+        >
+          Vídeo
+        </Btn>
         <Btn icon={<FolderOpen />} onClick={() => void e.openDialog(file.current)} title="Abrir proyecto o audio (Ctrl+O). También puedes soltarlo en la ventana.">
           Abrir
         </Btn>
@@ -312,6 +328,8 @@ export default function App() {
           ms
         </label>
       </footer>
+
+      {video && <VideoStudio onClose={() => setVideo(false)} />}
 
       {e.pending && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 backdrop-blur-sm">
