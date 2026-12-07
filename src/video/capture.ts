@@ -1,4 +1,4 @@
-/** Captura de cámara + micrófono, recortada a horizontal (16:9) o vertical (9:16). */
+/** Captura de la cámara, recortada a horizontal (16:9) o vertical (9:16). El sonido lo pone el micrófono elegido en Narra. */
 
 export type Orient = "h" | "v";
 
@@ -20,18 +20,19 @@ const TYPES = [
 ];
 
 export type Capture = {
-  /** Empieza a grabar. La función devuelta para y entrega el vídeo. */
-  record: () => () => Promise<Blob>;
+  /** Empieza a grabar con ese sonido. La función devuelta para y entrega el vídeo. */
+  record: (sound: MediaStreamTrack) => () => Promise<Blob>;
   close: () => void;
 };
 
 export async function openCapture(
   canvas: HTMLCanvasElement,
-  opts: { orient: Orient; cameraId: string; micId: string; gain: number; onLost: () => void },
+  opts: { orient: Orient; cameraId: string; mirror: () => boolean; onLost: () => void },
 ): Promise<Capture> {
   const { w, h } = SIZE[opts.orient];
   // En vertical se recorta el centro de la imagen: se pide más resolución para perder menos.
   const wide = opts.orient === "v" ? 3840 : 1920;
+  // Sin `audio`: así nunca se cuela el micrófono de la cámara.
   const stream = await navigator.mediaDevices.getUserMedia({
     video: {
       deviceId: opts.cameraId ? { ideal: opts.cameraId } : undefined,
@@ -39,33 +40,18 @@ export async function openCapture(
       height: { ideal: (wide * 9) / 16 },
       frameRate: { ideal: FPS },
     },
-    audio: {
-      deviceId: opts.micId ? { ideal: opts.micId } : undefined,
-      channelCount: 1,
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-    },
   });
   const stopTracks = () => stream.getTracks().forEach((t) => t.stop());
 
   const video = document.createElement("video");
   video.muted = true;
   video.srcObject = stream;
-  const audio = new AudioContext();
   try {
     await video.play();
-    await audio.resume();
   } catch (err) {
     stopTracks();
-    void audio.close();
     throw err;
   }
-
-  const gain = audio.createGain();
-  gain.gain.value = opts.gain;
-  const out = audio.createMediaStreamDestination();
-  audio.createMediaStreamSource(stream).connect(gain).connect(out);
 
   canvas.width = w;
   canvas.height = h;
@@ -74,7 +60,11 @@ export async function openCapture(
     const scale = Math.max(w / video.videoWidth, h / video.videoHeight);
     const dw = video.videoWidth * scale;
     const dh = video.videoHeight * scale;
-    if (dw && dh) g.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    if (!dw || !dh) return;
+    // El espejo se dibuja en el propio lienzo: lo que se ve es lo que se graba.
+    if (opts.mirror()) g.setTransform(-1, 0, 0, 1, w, 0);
+    else g.resetTransform();
+    g.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
   };
   // El reloj va en un worker: los temporizadores de la página se frenan si la ventana queda tapada.
   const url = URL.createObjectURL(new Blob([`setInterval(()=>postMessage(0),${1000 / FPS})`], { type: "text/javascript" }));
@@ -85,11 +75,11 @@ export async function openCapture(
   stream.getTracks().forEach((t) => (t.onended = opts.onLost));
 
   return {
-    record() {
+    record(sound) {
       draw();
       const picture = canvas.captureStream(FPS);
       const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
-      const rec = new MediaRecorder(new MediaStream([...picture.getTracks(), ...out.stream.getTracks()]), {
+      const rec = new MediaRecorder(new MediaStream([...picture.getTracks(), sound]), {
         mimeType,
         videoBitsPerSecond: 10_000_000,
         audioBitsPerSecond: 192_000,
@@ -112,7 +102,6 @@ export async function openCapture(
       clock.terminate();
       stopTracks();
       video.srcObject = null;
-      void audio.close();
     },
   };
 }

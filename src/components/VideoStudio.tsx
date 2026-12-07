@@ -11,7 +11,7 @@ type Take = { blob: Blob; url: string };
 const clockText = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 const select = "h-8 max-w-52 rounded-full border border-border bg-background px-3 text-xs outline-none disabled:opacity-40";
 
-/** Grabar vídeo con la cámara, en horizontal o vertical, con el guion encima de la imagen. */
+/** Grabar vídeo con la cámara, en horizontal o vertical. */
 export function VideoStudio({ onClose }: { onClose: () => void }) {
   const e = useEditor();
   const [orient, setOrient] = useState<Orient>(() => (localStorage.getItem("videoOrient") === "v" ? "v" : "h"));
@@ -21,15 +21,15 @@ export function VideoStudio({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   const [count, setCount] = useState(0);
   const [secs, setSecs] = useState(0);
-  const [mirror, setMirror] = useState(true);
-  const [prompter, setPrompter] = useState(true);
+  const [mirror, setMirror] = useState(() => localStorage.getItem("videoMirror") !== "0");
   const [take, setTake] = useState<Take | null>(null);
 
   const canvas = useRef<HTMLCanvasElement>(null);
-  const script = useRef<HTMLDivElement>(null);
   const capture = useRef<Capture | null>(null);
   const stopper = useRef<(() => Promise<Blob>) | null>(null);
   const countTimer = useRef(0);
+  const mirrorNow = useRef(mirror);
+  mirrorNow.current = mirror;
 
   const stop = async () => {
     const end = stopper.current;
@@ -41,14 +41,17 @@ export function VideoStudio({ onClose }: { onClose: () => void }) {
     setPhase("done");
   };
 
-  const begin = () => {
+  const begin = async () => {
     try {
-      stopper.current = capture.current!.record();
+      if (!e.rec.isOpen) await e.enableMic();
+      if (!e.rec.isOpen) return setPhase("ready");
+      const sound = e.rec.tap();
+      const end = capture.current!.record(sound.track);
+      stopper.current = () => end().finally(sound.release);
     } catch (err) {
       e.notify(`No se pudo grabar: ${(err as Error).message}`);
       return setPhase("ready");
     }
-    if (script.current) script.current.scrollTop = 0;
     setSecs(0);
     setPhase("rec");
   };
@@ -60,14 +63,14 @@ export function VideoStudio({ onClose }: { onClose: () => void }) {
       return setPhase("ready");
     }
     if (phase !== "ready") return;
-    if (!e.countdown) return begin();
+    if (!e.countdown) return void begin();
     let n = 3;
     setCount(n);
     setPhase("count");
     countTimer.current = window.setInterval(() => {
       if (--n) return setCount(n);
       clearInterval(countTimer.current);
-      begin();
+      void begin();
     }, 1000);
   };
 
@@ -104,6 +107,7 @@ export function VideoStudio({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     videoState.open = true;
+    if (!e.rec.isOpen) void e.enableMic();
     return () => {
       videoState.open = false;
       clearInterval(countTimer.current);
@@ -116,7 +120,7 @@ export function VideoStudio({ onClose }: { onClose: () => void }) {
     let mine: Capture | null = null;
     setError("");
     setPhase((p) => (p === "done" ? p : "opening"));
-    openCapture(canvas.current!, { orient, cameraId, micId: e.deviceId, gain: e.micGain, onLost: () => void stop() })
+    openCapture(canvas.current!, { orient, cameraId, mirror: () => mirrorNow.current, onLost: () => void stop() })
       .then(async (c) => {
         if (dead) return c.close();
         capture.current = mine = c;
@@ -127,9 +131,9 @@ export function VideoStudio({ onClose }: { onClose: () => void }) {
         if (dead) return;
         setError(
           err.name === "NotAllowedError"
-            ? "Narra no tiene permiso para usar la cámara o el micrófono."
+            ? "Narra no tiene permiso para usar la cámara."
             : err.name === "NotFoundError"
-              ? "No se encontró ninguna cámara o micrófono."
+              ? "No se encontró ninguna cámara."
               : `No se pudo abrir la cámara: ${err.message}`,
         );
       });
@@ -138,27 +142,14 @@ export function VideoStudio({ onClose }: { onClose: () => void }) {
       mine?.close();
       capture.current = null;
     };
-  }, [orient, cameraId, e.deviceId]);
+  }, [orient, cameraId]);
 
-  // Cronómetro y desplazamiento del guion mientras se graba
+  // Cronómetro mientras se graba
   useEffect(() => {
     if (phase !== "rec") return;
-    const speed = Number(localStorage.getItem("scriptSpeed") ?? 40);
-    const start = performance.now();
-    let raf = 0;
-    let moved = 0;
-    const tick = (t: number) => {
-      raf = requestAnimationFrame(tick);
-      const s = Math.max(0, (t - start) / 1000);
-      setSecs(Math.floor(s));
-      const px = Math.floor(s * speed) - moved;
-      if (px > 0 && script.current) {
-        script.current.scrollTop += px;
-        moved += px;
-      }
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    const start = Date.now();
+    const timer = setInterval(() => setSecs(Math.floor((Date.now() - start) / 1000)), 250);
+    return () => clearInterval(timer);
   }, [phase]);
 
   useEffect(() => {
@@ -219,13 +210,18 @@ export function VideoStudio({ onClose }: { onClose: () => void }) {
           {!e.deviceId && <option value="">Micrófono predeterminado</option>}
           {options("audioinput", "Micrófono")}
         </select>
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Solo cambia la vista previa: el vídeo se graba sin voltear.">
-          <input type="checkbox" checked={mirror} onChange={(ev) => setMirror(ev.target.checked)} className="accent-primary" />
+        <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Voltea la imagen como un espejo, en la vista previa y en el vídeo grabado.">
+          <input
+            type="checkbox"
+            checked={mirror}
+            disabled={busy}
+            onChange={(ev) => {
+              localStorage.setItem("videoMirror", ev.target.checked ? "1" : "0");
+              setMirror(ev.target.checked);
+            }}
+            className="accent-primary"
+          />
           Espejo
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="El guion no sale en el vídeo. La velocidad y el tamaño se ajustan en la pestaña Guion.">
-          <input type="checkbox" checked={prompter} onChange={(ev) => setPrompter(ev.target.checked)} className="accent-primary" />
-          Guion
         </label>
         <div className="flex-1" />
         <Btn icon={<X />} disabled={phase === "rec"} onClick={() => void close()} title="Volver al audio (Esc)">
@@ -239,18 +235,8 @@ export function VideoStudio({ onClose }: { onClose: () => void }) {
             className="relative overflow-hidden rounded-xl bg-black"
             style={{ width: `min(100cqw, 100cqh * ${w / h})`, aspectRatio: `${w} / ${h}` }}
           >
-            <canvas ref={canvas} className={`size-full ${mirror ? "-scale-x-100" : ""}`} />
+            <canvas ref={canvas} className="size-full" />
             {take && <video src={take.url} controls className="absolute inset-0 size-full bg-black" />}
-            {!take && prompter && e.script && (
-              <div
-                ref={script}
-                className="absolute inset-x-0 top-0 h-2/5 overflow-y-auto bg-black/55 px-4 py-3 text-center leading-snug whitespace-pre-wrap text-white"
-                style={{ fontSize: Number(localStorage.getItem("scriptSize") ?? 28) }}
-              >
-                {e.script}
-                <div style={{ height: "80%" }} />
-              </div>
-            )}
             {phase === "count" && <div className="absolute inset-0 flex items-center justify-center text-8xl font-bold text-white">{count}</div>}
             {(error || phase === "opening") && !take && (
               <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white">{error || "Abriendo la cámara…"}</div>

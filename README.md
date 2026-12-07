@@ -14,7 +14,7 @@ Grabadora y editor de **locuciones para vídeos**, para Windows. Graba tu voz, l
 - **Grabar** desde cualquier micrófono, sin reducción de ruido ni control automático de ganancia (audio crudo), con cuenta atrás y un medidor con la zona buena para voz (−18 a −6 dB).
 - **Regrabar un tramo**: selecciona la frase que falló y pulsa R; la sustituye.
 - **Teleprompter**: pega tu guion y avanza solo mientras grabas.
-- **Vídeo con la cámara** en horizontal (1920×1080) o vertical (1080×1920), con cuenta atrás, el guion sobre la imagen (no sale en el vídeo) y repaso antes de guardar en MP4.
+- **Vídeo con la cámara** en horizontal (1920×1080) o vertical (1080×1920), con cuenta atrás, modo espejo (también en el vídeo guardado) y repaso antes de guardar en MP4.
 - **Varias pistas** con nombre, volumen, mute y solo. Oyes las demás mientras grabas (con compensación de latencia).
 - **Mover y recortar trozos**: arrastra la selección para moverla (también a otra pista), arrastra sus bordes para ajustarla, Alt+←/→ la empuja 10 ms (Shift: 100 ms).
 - **Efectos**: quitar retumbos, compresor de voz, normalizar, acortar silencios, ganancia y fundidos.

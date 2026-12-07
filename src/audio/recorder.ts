@@ -61,6 +61,20 @@ export class Recorder {
     if (this.gainNode) this.gainNode.gain.value = g;
   }
 
+  /** El mismo sonido que se está grabando (micrófono y ganancia elegidos), para ponérselo al vídeo. */
+  tap() {
+    const gain = this.gainNode!;
+    const out = this.ctx!.createMediaStreamDestination();
+    gain.connect(out);
+    return {
+      track: out.stream.getAudioTracks()[0],
+      release: () => {
+        out.stream.getTracks().forEach((t) => t.stop());
+        if (this.gainNode === gain) gain.disconnect(out);
+      },
+    };
+  }
+
   capture(on: boolean) {
     this.node?.port.postMessage(on);
   }
